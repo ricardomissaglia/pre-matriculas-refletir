@@ -6,6 +6,7 @@ from core.security import gerar_token_acesso, exigir_acesso
 from core.layout import renderizar_menu
 from core.error_catalog import ErroAmigavel
 from core.error_handler import bloco_seguro, exibir_aviso_inteligente
+from core.tooltips import tip
 from services.brevo_service import enviar_link_cliente
 from services.pre_matricula_planos_helper import carregar_dados_pre_matricula, renderizar_bloco_comercial
 from services.sla_service import registrar_etapa_sla
@@ -34,13 +35,12 @@ eh_admin = (usuario.get("perfil") or "").upper() == "ADMIN"
 with st.container(border=True):
     col1, col2 = st.columns(2)
     if not eh_admin:
-        # STAFF e PARCEIRO ficam restritos exclusivamente ao próprio canal e ao próprio usuário
-        canal = col1.text_input("Canal de Venda", value=usuario["canal"], disabled=True)
+        canal = col1.text_input("Canal de Venda", value=usuario["canal"], disabled=True, help=tip("canal_venda"))
         operador_formatado = f"{usuario['nome']} ({usuario.get('setor_cargo', 'Operador')})" if usuario.get("setor_cargo") else usuario["nome"]
-        vendedor = col2.text_input("Vendedor / Operador Responsável", value=operador_formatado, disabled=True)
+        vendedor = col2.text_input("Vendedor / Operador Responsável", value=operador_formatado, disabled=True, help=tip("vendedor_resp"))
     else:
         idx_canal = LISTA_CANAIS.index(usuario["canal"]) if usuario["canal"] in LISTA_CANAIS else 0
-        canal = col1.selectbox("Canal de Venda", LISTA_CANAIS, index=idx_canal)
+        canal = col1.selectbox("Canal de Venda", LISTA_CANAIS, index=idx_canal, help=tip("canal_venda"))
 
         operadores_canal = [
             f"{nome} ({setor})"
@@ -57,10 +57,10 @@ with st.container(border=True):
 
         operador_atual = f"{usuario['nome']} ({usuario.get('setor_cargo', '')})"
         idx_op = operadores_canal.index(operador_atual) if operador_atual in operadores_canal else 0
-        vendedor = col2.selectbox("Vendedor / Operador Responsável", operadores_canal, index=idx_op)
+        vendedor = col2.selectbox("Vendedor / Operador Responsável", operadores_canal, index=idx_op, help=tip("vendedor_resp"))
 
     opcoes_cursos = [f"{nome} - {sigla}" for sigla, nome in CURSOS_DISPONIVEIS.items()]
-    cursos_escolhidos = st.multiselect("1. Cursos para Matrícula (selecione de 1 a 3 cursos)", opcoes_cursos, max_selections=3)
+    cursos_escolhidos = st.multiselect("1. Cursos para Matrícula (selecione de 1 a 3 cursos)", opcoes_cursos, max_selections=3, help=tip("cursos_pre"))
 
 horarios_escolhidos_ui = {}
 if cursos_escolhidos:
@@ -70,12 +70,12 @@ if cursos_escolhidos:
         with cols_turmas[idx].container(border=True):
             st.markdown(f"**📘 {curso_label}**")
             c_d1, c_h1 = st.columns(2)
-            dia1 = c_d1.selectbox("1º Dia *", ["Selecione..."] + DIAS_SEMANA, key=f"d1_{curso_label}")
-            hora1 = c_h1.selectbox("1º Horário *", ["Selecione..."] + HORARIOS, key=f"h1_{curso_label}")
+            dia1 = c_d1.selectbox("1º Dia *", ["Selecione..."] + DIAS_SEMANA, key=f"d1_{curso_label}", help=tip("dia_horario_1"))
+            hora1 = c_h1.selectbox("1º Horário *", ["Selecione..."] + HORARIOS, key=f"h1_{curso_label}", help=tip("dia_horario_1"))
 
             c_d2, c_h2 = st.columns(2)
-            dia2 = c_d2.selectbox("2º Dia (Opcional)", ["Nenhum"] + DIAS_SEMANA, key=f"d2_{curso_label}")
-            hora2 = c_h2.selectbox("2º Horário (Opcional)", ["Nenhum"] + HORARIOS, key=f"h2_{curso_label}")
+            dia2 = c_d2.selectbox("2º Dia (Opcional)", ["Nenhum"] + DIAS_SEMANA, key=f"d2_{curso_label}", help=tip("dia_horario_2"))
+            hora2 = c_h2.selectbox("2º Horário (Opcional)", ["Nenhum"] + HORARIOS, key=f"h2_{curso_label}", help=tip("dia_horario_2"))
 
             horarios_escolhidos_ui[curso_label] = [(dia1, hora1), (dia2, hora2)]
 

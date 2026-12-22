@@ -81,7 +81,7 @@ def aplicar_estilo_global():
     </style>
     """, unsafe_allow_html=True)
 
-    url_site = "https://itrustyou.com.br"
+    url_site = "https://www.itrustyou.com.br"
     st.markdown(
         f"""
         <div style="width: 100%; box-sizing: border-box;

@@ -61,6 +61,8 @@ if eh_admin or "COMISSOES" in menus or menus == "TODOS":
 if eh_admin or "CADASTROS" in menus or menus == "TODOS":
     paginas.append(st.Page("pages/Admin_Cadastro.py", title="Cadastros & Acessos", icon="⚙️"))
 
+paginas.append(st.Page("pages/Manual_Sistema.py", title="Manual & Ajuda", icon="❓"))
+
 with st.sidebar:
     st.markdown("### 🎓 Instituto Refletir")
     st.caption(f"👤 **{usuario['nome']}** (`{usuario['canal']}`)")

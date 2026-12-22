@@ -5,6 +5,7 @@ from core.security import exigir_acesso
 from core.layout import renderizar_menu
 from core.error_catalog import ErroAmigavel
 from core.error_handler import bloco_seguro
+from core.tooltips import tip
 from services.matricula_service import efetivar_matricula_e_gerar_ra
 
 with bloco_seguro("Inicialização da Fila de Validação", parar_pagina=True):
@@ -86,15 +87,16 @@ for item in pendentes:
             with st.form(key=f"form_aprova_{pre_id}_{idx}"):
                 st.markdown(f"Curso: **{c['nome']} ({c['curso']})** — Horário: `{dia_txt}`")
                 c1, c2, c3 = st.columns(3)
-                turma = c1.text_input("Código da Turma", value=f"T1-{c['curso']}")
+                turma = c1.text_input("Código da Turma", value=f"T1-{c['curso']}", help=tip("codigo_turma"))
                 professor = c2.selectbox(
                     "Professor Habilitado *",
                     lista_profs_opcoes if lista_profs_opcoes else ["(Cadastre professores em Cadastros & Acessos)"],
-                    key=f"prof_{pre_id}_{idx}"
+                    key=f"prof_{pre_id}_{idx}",
+                    help=tip("prof_habilitado")
                 )
                 
                 sugestao_ra_horario = c["dia"] if "-" in c["dia"] else f"{c['dia']}{c['inicio'][:2]}H"
-                dia_hora = c3.text_input("Dia/Hora (para o RA)", value=sugestao_ra_horario)
+                dia_hora = c3.text_input("Dia/Hora (para o RA)", value=sugestao_ra_horario, help=tip("dia_hora_ra"))
                 
                 aprovar = st.form_submit_button(f"Aprovar e Gerar RA ({c['curso']})", type="primary")
                 
