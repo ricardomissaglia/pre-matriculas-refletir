@@ -2,10 +2,12 @@ import streamlit as st
 from core.security import autenticar_usuario
 from core.error_handler import bloco_seguro, proteger_pagina
 from core.layout import aplicar_estilo_global
+from core.demo_interceptor import ativar_interceptador_demo
 from services.portal_cliente_view import renderizar_portal_cliente
 from services.home_view import renderizar_dashboard
 
 st.set_page_config(page_title="Instituto Refletir", page_icon="🎓", layout="wide")
+ativar_interceptador_demo()
 aplicar_estilo_global()
 
 portal_protegido = proteger_pagina("Portal do Cliente")(renderizar_portal_cliente)
@@ -31,10 +33,28 @@ def tela_login():
                     with bloco_seguro("Autenticação de Login"):
                         user_data = autenticar_usuario(email, senha)
                         if user_data:
+                            st.session_state["modo_demo"] = False
                             st.session_state["usuario"] = user_data
+                            st.cache_data.clear()
                             st.rerun()
                         else:
                             st.error("E-mail ou senha inválidos.")
+
+            st.caption("Quer explorar o sistema sem precisar de cadastro?")
+            if st.button("🎭 Modo Demonstração (Explorar sem Senha)", use_container_width=True):
+                st.session_state["modo_demo"] = True
+                st.session_state["usuario"] = {
+                    "id": 999,
+                    "nome": "Visitante Demonstração",
+                    "email": "demo@itrustyou.com.br",
+                    "perfil": "ADMIN",
+                    "tipo_usuario": "INTERNO",
+                    "setor_cargo": "Vitrine Executiva",
+                    "canal": "Instituto Refletir (Direto)",
+                    "menus": "TODOS",
+                }
+                st.cache_data.clear()
+                st.rerun()
 
 # 3. CONTROLE DE NAVEGAÇÃO NATIVA
 if not st.session_state.get("usuario"):
@@ -45,6 +65,7 @@ if not st.session_state.get("usuario"):
 usuario = st.session_state["usuario"]
 menus = usuario.get("menus", [])
 eh_admin = usuario.get("perfil") == "ADMIN"
+eh_demo = st.session_state.get("modo_demo", False)
 
 home_page = st.Page(dashboard_protegido, title="Painel Inicial", icon="📊", default=True)
 st.session_state["home_page"] = home_page
@@ -65,9 +86,13 @@ paginas.append(st.Page("pages/Manual_Sistema.py", title="Manual & Ajuda", icon="
 
 with st.sidebar:
     st.markdown("### 🎓 Instituto Refletir")
+    if eh_demo:
+        st.warning("🎭 **MODO DEMONSTRAÇÃO**\n\nDados fictícios em memória.")
     st.caption(f"👤 **{usuario['nome']}** (`{usuario['canal']}`)")
     if st.button("Sair (Logout)", use_container_width=True):
         st.session_state["usuario"] = None
+        st.session_state["modo_demo"] = False
+        st.cache_data.clear()
         st.rerun()
     st.divider()
 
