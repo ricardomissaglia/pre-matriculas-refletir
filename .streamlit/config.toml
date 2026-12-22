@@ -1,0 +1,6 @@
+[theme]
+primaryColor = "#0056B3"           # Azul Confiança (Trust - botões e destaques)
+backgroundColor = "#F8FAFC"        # Branco Gelo suave (Clareza e leitura leve)
+secondaryBackgroundColor = "#E2E8F0" # Cinza Azulado claro (Menu lateral e cards)
+textColor = "#1E293B"              # Azul Marinho escuro (Alto contraste sem cansar)
+font = "sans serif"
