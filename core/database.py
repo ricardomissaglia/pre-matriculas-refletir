@@ -87,6 +87,10 @@ def db_transaction():
     yield _get_persistent_client()
 
 def executar_com_retry(fn_banco):
+    if st.session_state.get("modo_demo"):
+        from core.demo_interceptor import _DemoClient
+        return fn_banco(_DemoClient())
+
     ultimo_erro = None
     for tentativa in range(3):
         try:
@@ -96,6 +100,7 @@ def executar_com_retry(fn_banco):
             _get_persistent_client.clear()
             time.sleep(0.2 * (tentativa + 1))
     raise ultimo_erro
+
 
 @st.cache_resource
 def init_db():

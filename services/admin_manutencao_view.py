@@ -1,6 +1,5 @@
 import os
 import streamlit as st
-import pandas as pd
 from core.database import executar_com_retry
 from core.error_handler import bloco_seguro
 from services.sla_service import sincronizar_logs_retroativos
@@ -12,6 +11,8 @@ def aba_manutencao_adm():
     if usuario.get("perfil", "").upper() != "ADMIN":
         st.error("⛔ Acesso restrito à Gestão ADM.")
         return
+
+    eh_demo = st.session_state.get("modo_demo", False)
 
     st.subheader("🛠️ Manutenção & Saneamento de Dados (Exclusivo ADM)")
     st.caption("Corrija vínculos históricos de professores, sincronize cronogramas ou consulte protocolos de erro.")
@@ -74,7 +75,9 @@ def aba_manutencao_adm():
 
         st.divider()
         st.markdown("**🔖 3. Últimos Protocolos de Erro (`logs/erros_sistema.log`)**")
-        if os.path.exists("logs/erros_sistema.log"):
+        if eh_demo:
+            st.code("2026-12-22 00:15:00 | INFO | [DEMO-0001] Ambiente de demonstração isolado — logs de produção ocultos por segurança.", language="text")
+        elif os.path.exists("logs/erros_sistema.log"):
             with open("logs/erros_sistema.log", encoding="utf-8") as f:
                 ultimas_linhas = f.readlines()[-25:]
             st.code("".join(ultimas_linhas) if ultimas_linhas else "Nenhum erro registrado.", language="text")

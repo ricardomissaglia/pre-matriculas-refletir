@@ -87,6 +87,10 @@ def _simular_demais_tabelas(q: str) -> FakeResult:
         cliente_demo = '{"aluno": {"nome": "Gabriel Santos Rocha", "cpf": "123.456.789-00", "data_nascimento": "2008-05-14", "nome_mae": "Patrícia Santos Rocha"}, "responsavel": {"nome": "Roberto Carlos Rocha", "documento": "987.654.321-11", "celular": "(11) 9 8888-7777", "email": "roberto.demo@email.com", "endereco": "Rua Silva Bueno, 1040 - Ipiranga/SP"}}'
         return FakeResult([(103, "Comercial Interno", "Carla Ribeiro (Comercial)", cursos_demo, "• Escrita & Oratória Líder (EOL): Plano Anual (12m) — R$ 269,90/mês | Matrícula: R$ 150,00", cliente_demo, hoje_iso)])
 
+    if "select id, nome, email, telefone, ativo from professores" in q or "from professores order" in q:
+        return FakeResult([(1, "Prof. Olívio Aniceto", "olivio@demo.com", "(11) 9 7777-1111", 1), (2, "Profa. Helena Martins", "helena@demo.com", "(11) 9 7777-2222", 1)])
+
+
     if "from professores p" in q:
         return FakeResult([(1, "Prof. Olívio Aniceto", "EOL"), (2, "Profa. Helena Martins", "IRP"), (3, "Prof. Rodrigo Vasconcelos", "JOL")])
 
