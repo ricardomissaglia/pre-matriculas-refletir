@@ -16,6 +16,7 @@ from core.validators import (
 from core.error_catalog import ErroAmigavel
 from core.error_handler import bloco_seguro
 from services.brevo_service import notificar_staff_cadastro_concluido
+from services.sla_service import registrar_etapa_sla
 
 def renderizar_portal_cliente(token_url: str):
     st.markdown("<style>[data-testid='stSidebar'], [data-testid='stSidebarNav'] {display: none !important;}</style>", unsafe_allow_html=True)
@@ -31,7 +32,7 @@ def renderizar_portal_cliente(token_url: str):
 
     t_hash = hash_texto(token_url.strip())
     res = executar_com_retry(lambda client: client.execute("""
-        SELECT id, cursos_json, condicoes_comerciais, nome_contato, email_contato, token_expira_em, token_usado 
+        SELECT id, canal, cursos_json, condicoes_comerciais, nome_contato, email_contato, token_expira_em, token_usado 
         FROM pre_matriculas WHERE token_hash = ?
     """, [t_hash]))
 
@@ -43,7 +44,7 @@ def renderizar_portal_cliente(token_url: str):
             nivel="error"
         )
 
-    pre_id, cursos_json, condicoes, nome_contato, email_contato, expira_em, usado = res.rows[0]
+    pre_id, canal_pre, cursos_json, condicoes, nome_contato, email_contato, expira_em, usado = res.rows[0]
     valido, msg = token_esta_valido(expira_em, usado)
     if not valido:
         raise ErroAmigavel(
@@ -73,6 +74,7 @@ def renderizar_portal_cliente(token_url: str):
     st.session_state.setdefault("portal_cep_val", "")
     st.session_state.setdefault("portal_end_val", "")
     st.session_state.setdefault("portal_opcoes_cep", [])
+    st.session_state.setdefault("portal_cep_unico_cidade", False)
 
     nao_sei_cep = st.checkbox("🔎 Não sei o CEP (buscar pelo nome da rua e cidade)", value=False)
 
@@ -81,8 +83,8 @@ def renderizar_portal_cliente(token_url: str):
             b1, b2, b3, b4 = st.columns([1, 2, 3, 1.3])
             uf_busca = b1.selectbox("UF *", ["SP", "RJ", "MG", "PR", "SC", "RS", "BA", "PE", "CE", "DF", "GO", "ES", "MT", "MS", "PA", "AM", "MA", "PB", "RN", "AL", "SE", "PI", "RO", "TO", "AC", "AP", "RR"])
             cid_busca = b2.text_input("Cidade *", placeholder="Ex: São Paulo")
-            rua_busca = b3.text_input("Nome da Rua / Avenida *", placeholder="Ex: Rua Silva Bueno")
-            b4.markdown("<div style='padding-top:28px'></div>", unsafe_allow_html=True)
+            rua_busca = b3.text_input("Nome da Rua / Avenida *", placeholder="Ex: Rua Silva Bueno (sem número)")
+            b4.markdown("<div style='padding-top:26px'></div>", unsafe_allow_html=True)
             clicou_buscar_cep = b4.button("🔍 Buscar CEP", use_container_width=True)
 
             if clicou_buscar_cep:
@@ -92,7 +94,7 @@ def renderizar_portal_cliente(token_url: str):
                     encontrados = []
                 st.session_state["portal_opcoes_cep"] = encontrados
                 if not encontrados:
-                    st.warning("Nenhum CEP encontrado para essa rua. Confira a cidade e o nome da rua (sem número) ou digite manualmente abaixo.")
+                    st.warning("Nenhum CEP encontrado para essa rua (cidades com CEP único não possuem busca por rua). Digite o CEP da cidade ou preencha o endereço abaixo.")
 
             if st.session_state["portal_opcoes_cep"]:
                 mapa_ceps = {f"{it['cep']} — {it['endereco']}": it for it in st.session_state["portal_opcoes_cep"]}
@@ -101,6 +103,7 @@ def renderizar_portal_cliente(token_url: str):
                 if st.session_state["portal_cep_val"] != item_escolhido["cep"]:
                     st.session_state["portal_cep_val"] = item_escolhido["cep"]
                     st.session_state["portal_end_val"] = item_escolhido["endereco"]
+                    st.session_state["portal_cep_unico_cidade"] = False
                     st.session_state["input_resp_cep"] = item_escolhido["cep"]
                     st.session_state["input_resp_end"] = item_escolhido["endereco"]
                     st.rerun()
@@ -124,10 +127,20 @@ def renderizar_portal_cliente(token_url: str):
                     dados_cep = None
                 st.session_state["portal_cep_val"] = resp_cep_fmt
                 if dados_cep:
-                    st.session_state["portal_end_val"] = dados_cep["endereco_completo"]
-                    st.session_state["input_resp_end"] = dados_cep["endereco_completo"]
+                    end_api = dados_cep["endereco_completo"]
+                    eh_unico = "," not in end_api
+                    st.session_state["portal_cep_unico_cidade"] = eh_unico
+                    st.session_state["portal_end_val"] = "" if eh_unico else end_api
+                    st.session_state["input_resp_end"] = "" if eh_unico else end_api
+                    if eh_unico:
+                        st.session_state["portal_cidade_uf_unica"] = end_api
                     st.rerun()
-            c_cep2.success(f"📍 CEP **{resp_cep_fmt}** válido!")
+
+            if st.session_state.get("portal_cep_unico_cidade"):
+                cid_uf = st.session_state.get("portal_cidade_uf_unica", "município")
+                c_cep2.info(f"📍 CEP único de **{cid_uf}** — informe a Rua, Bairro e Número nos campos abaixo.")
+            else:
+                c_cep2.success(f"📍 CEP **{resp_cep_fmt}** válido!")
 
     resp_nome = st.text_input("Nome Completo do Responsável *", value=nome_contato)
     r1, r2, r3 = st.columns(3)
@@ -144,9 +157,11 @@ def renderizar_portal_cliente(token_url: str):
     resp_mae = r7.text_input("Nome Completo da Mãe (do Responsável) *")
     resp_pai = r8.text_input("Nome Completo do Pai (Opcional)")
 
-    r9, r10 = st.columns([2, 1])
-    resp_endereco = r9.text_input("Endereço Completo (Rua, Número, Bairro, Cidade/UF) *", key="input_resp_end")
-    resp_complemento = r10.text_input("Complemento (Apto, Bloco - Opcional)")
+    r9, r10, r11 = st.columns([2.5, 0.8, 1.2])
+    placeholder_end = f"Ex: Rua Direita, Centro - {st.session_state.get('portal_cidade_uf_unica', 'Ouro Preto/MG')}" if st.session_state.get("portal_cep_unico_cidade") else "Rua/Av, Bairro, Cidade/UF"
+    resp_endereco = r9.text_input("Endereço (Rua/Av, Bairro, Cidade/UF) *", key="input_resp_end", placeholder=placeholder_end)
+    resp_numero = r10.text_input("Número *", placeholder="Ex: 1040")
+    resp_complemento = r11.text_input("Complemento (Opcional)", placeholder="Apto, Bloco")
     st.divider()
     st.subheader("2. Dados do Aluno")
     mesma_pessoa = st.checkbox("O aluno é o próprio responsável financeiro", value=False)
@@ -173,12 +188,12 @@ def renderizar_portal_cliente(token_url: str):
         with bloco_seguro("Envio de Cadastro pelo Portal do Cliente"):
             if not cursos_confirmados or not all([
                 resp_nome.strip(), resp_doc.strip(), resp_email.strip(), resp_cel.strip(),
-                resp_mae.strip(), resp_cep_raw.strip(), resp_endereco.strip(),
+                resp_mae.strip(), resp_cep_raw.strip(), resp_endereco.strip(), resp_numero.strip(),
                 aluno_nome.strip(), aluno_cpf.strip(), aluno_mae.strip()
             ]):
                 raise ErroAmigavel(
                     titulo="Existem campos obrigatórios em branco",
-                    mensagem="Para concluir sua matrícula, preencha todos os campos marcados com asterisco (*) e mantenha pelo menos 1 curso selecionado.",
+                    mensagem="Para concluir sua matrícula, preencha todos os campos marcados com asterisco (*) — incluindo o Número do endereço — e mantenha pelo menos 1 curso selecionado.",
                     dica="Revise os dados do Responsável e do Aluno acima e tente enviar novamente."
                 )
 
@@ -233,12 +248,14 @@ def renderizar_portal_cliente(token_url: str):
                     dica="Verifique se há espaços ou erros de digitação no e-mail."
                 )
 
+            endereco_final_completo = f"{resp_endereco.strip()}, nº {resp_numero.strip()}"
+
             payload = {
                 "responsavel": {
                     "nome": resp_nome.strip(), "data_nascimento": str(resp_nasc), "genero": resp_genero,
                     "documento": limpar_numeros(resp_doc), "rg": resp_rg.strip(), "email": resp_email_norm,
                     "celular": resp_cel_fmt, "nome_mae": resp_mae.strip(), "nome_pai": resp_pai.strip(),
-                    "cep": resp_cep_fmt, "endereco": resp_endereco.strip(), "complemento": resp_complemento.strip()
+                    "cep": resp_cep_fmt, "endereco": endereco_final_completo, "complemento": resp_complemento.strip()
                 },
                 "aluno": {
                     "nome": aluno_nome.strip(), "data_nascimento": str(aluno_nasc), "cpf": limpar_numeros(aluno_cpf),
@@ -251,9 +268,24 @@ def renderizar_portal_cliente(token_url: str):
                 "UPDATE pre_matriculas SET cursos_json = ?, dados_cliente_json = ?, status = 'EM_VALIDACAO', token_usado = 1 WHERE id = ?",
                 [json.dumps(cursos_confirmados), json.dumps(payload), pre_id]
             ))
+
+            registrar_etapa_sla(
+                pre_matricula_id=pre_id,
+                etapa_codigo="2_FICHA_CLIENTE",
+                canal=canal_pre or "",
+                operador_nome=aluno_nome.strip(),
+                detalhe="Ficha concluída no portal"
+            )
                 
             try:
                 notificar_staff_cadastro_concluido(pre_id, aluno_nome.strip())
+                registrar_etapa_sla(
+                    pre_matricula_id=pre_id,
+                    etapa_codigo="3_EMAIL_SECRETARIA",
+                    canal=canal_pre or "",
+                    operador_nome="Sistema Brevo",
+                    detalhe="Secretaria notificada por e-mail"
+                )
             except Exception:
                 pass
                 
