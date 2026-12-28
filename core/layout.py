@@ -89,7 +89,7 @@ def aplicar_estilo_global():
     </style>
     """, unsafe_allow_html=True)
 
-    url_site = "https://itrustyou.com.br"
+    url_site = "https://www.itrustyou.com.br"
     st.markdown(
         f"""
         <div style="width: 100%; box-sizing: border-box; background: linear-gradient(90deg, #0b1324 0%, #13203b 100%);
@@ -102,7 +102,7 @@ def aplicar_estilo_global():
             <div style="white-space: nowrap;">
                 <a href="{url_site}" target="_blank" style="background: #0f1f38; border: 1px solid #0284c7; color: #38bdf8;
                    padding: 2px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 600; text-decoration: none; display: inline-block;">
-                    🌐 https://itrustyou.com.br
+                    🌐 https://www.itrustyou.com.br
                 </a>
             </div>
             <div style="text-align: right; white-space: nowrap;">
