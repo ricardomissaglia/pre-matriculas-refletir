@@ -7,7 +7,8 @@ def renderizar_manual_sistema():
 
     busca = st.text_input(
         "🔍 Pesquisar no manual:",
-        placeholder="Ex: RA, comissão, CEP, estorno, senha, parceiro, SLA..."
+        placeholder="Ex: RA, comissão, CEP, estorno, senha, parceiro, SLA...",
+        help="Digite uma palavra-chave para destacar tópicos relacionados nas abas do manual."
     ).strip().lower()
 
     abas = st.tabs([
@@ -79,3 +80,4 @@ def renderizar_manual_sistema():
 
     if busca:
         st.caption(f"🔎 Filtro ativo: destacando tópicos relacionados a **`{busca}`** nas abas acima.")
+

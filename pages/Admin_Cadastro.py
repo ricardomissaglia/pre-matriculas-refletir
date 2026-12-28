@@ -5,6 +5,7 @@ from core.layout import renderizar_menu
 from core.error_handler import bloco_seguro
 from services.admin_canais_view import carregar_dados_cadastros, aba_canais
 from services.admin_usuarios_view import aba_usuarios
+from services.admin_cursos_profs_view import aba_cursos, aba_professores
 from services.admin_planos_view import aba_planos
 from services.admin_manutencao_view import aba_manutencao_adm
 
@@ -17,12 +18,14 @@ usuario = st.session_state.get("usuario") or {}
 eh_admin = usuario.get("perfil", "").upper() == "ADMIN"
 
 st.title("⚙️ Cadastros & Controle de Acessos")
-st.caption("Configure canais de venda, usuários internos, parceiros e planos comerciais.")
+st.caption("Configure cursos, professores, canais de venda, usuários internos, parceiros e planos comerciais.")
 
 with bloco_seguro("Carregamento dos Dados de Cadastros", parar_pagina=True):
     dados_cadastros = carregar_dados_cadastros()
 
 nomes_abas = [
+    "📚 Cursos",
+    "👨‍🏫 Professores",
     "🏢 Canais de Venda",
     "👥 Usuários Internos",
     "🤝 Usuários dos Canais",
@@ -34,15 +37,18 @@ if eh_admin:
 abas = st.tabs(nomes_abas)
 
 with abas[0]:
-    aba_canais(dados_cadastros)
+    aba_cursos(dados_cadastros)
 with abas[1]:
-    aba_usuarios("INTERNO", dados_cadastros)
+    aba_professores(dados_cadastros)
 with abas[2]:
-    aba_usuarios("CANAL", dados_cadastros)
+    aba_canais(dados_cadastros)
 with abas[3]:
+    aba_usuarios("INTERNO", dados_cadastros)
+with abas[4]:
+    aba_usuarios("CANAL", dados_cadastros)
+with abas[5]:
     aba_planos(dados_cadastros)
 
 if eh_admin:
-    with abas[4]:
+    with abas[6]:
         aba_manutencao_adm()
-

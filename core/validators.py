@@ -1,9 +1,21 @@
 import re
 from urllib.parse import quote
 import requests
+from email_validator import validate_email, EmailNotValidError
 
 def limpar_numeros(valor: str) -> str:
     return re.sub(r"\D", "", valor or "")
+
+def validar_e_normalizar_email(email_raw: str) -> tuple[bool, str]:
+    """Valida formato e entregabilidade real (DNS/MX) do endereço de e-mail."""
+    texto = (email_raw or "").strip()
+    if not texto:
+        return False, "Informe um endereço de e-mail."
+    try:
+        info = validate_email(texto, check_deliverability=True)
+        return True, info.normalized.lower()
+    except EmailNotValidError:
+        return False, f"O e-mail '{texto}' é inválido ou o domínio não recebe mensagens. Verifique a digitação."
 
 def validar_cpf(cpf_raw: str) -> bool:
     cpf = limpar_numeros(cpf_raw)
@@ -65,63 +77,51 @@ def formatar_e_validar_cep(cep_raw: str) -> tuple[bool, str]:
         return False, "Informe um CEP válido com 8 números no formato 99999-999."
     return True, f"{digitos[:5]}-{digitos[5:]}"
 
-def consultar_cep(cep_raw: str) -> dict | None:
-    """Busca endereço completo a partir de um CEP de 8 dígitos."""
-    digitos = limpar_numeros(cep_raw)
-    if len(digitos) != 8:
-        return None
-    headers = {"User-Agent": "InstitutoRefletir/1.0"}
-    try:
-        r = requests.get(f"https://viacep.com.br{digitos}/json/", headers=headers, timeout=6)
-        if r.status_code == 200:
-            data = r.json()
-            if not data.get("erro"):
-                end = f"{data.get('logradouro', '')}, {data.get('bairro', '')} - {data.get('localidade', '')}/{data.get('uf', '')}".strip(", -")
-                return {"endereco_completo": end, "fonte": "ViaCEP"}
-    except Exception:
-        pass
-    try:
-        r2 = requests.get(f"https://brasilapi.com.br{digitos}", headers=headers, timeout=6)
-        if r2.status_code == 200:
-            data2 = r2.json()
-            end = f"{data2.get('street', '')}, {data2.get('neighborhood', '')} - {data2.get('city', '')}/{data2.get('state', '')}".strip(", -")
-            return {"endereco_completo": end, "fonte": "BrasilAPI"}
-    except Exception:
-        pass
+def _get_json_seguro(url: str, timeout: int = 6) -> dict | list | None:
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
+    for verificar_ssl in (True, False):
+        try:
+            r = requests.get(url, headers=headers, timeout=timeout, verify=verificar_ssl)
+            if r.status_code == 200:
+                return r.json()
+        except Exception:
+            continue
     return None
 
-def formatar_e_validar_cep(cep_raw: str) -> tuple[bool, str]:
-    """Valida se o CEP tem 8 dígitos e retorna no formato padrão 99999-999."""
-    digitos = limpar_numeros(cep_raw)
-    if len(digitos) != 8:
-        return False, "Informe um CEP válido com 8 números no formato 99999-999."
-    return True, f"{digitos[:5]}-{digitos[5:]}"
-
 def consultar_cep(cep_raw: str) -> dict | None:
-    """Busca endereço completo a partir de um CEP de 8 dígitos."""
+    """Busca endereço completo em 4 APIs em cascata (ViaCEP, OpenCEP, BrasilAPI, AwesomeAPI)."""
     digitos = limpar_numeros(cep_raw)
     if len(digitos) != 8:
         return None
-    headers = {"User-Agent": "InstitutoRefletir/1.0"}
-    base_viacep = "https://viacep.com.br" + "/" + "ws"
-    try:
-        r = requests.get(f"{base_viacep}/{digitos}/json/", headers=headers, timeout=6)
-        if r.status_code == 200:
-            data = r.json()
-            if not data.get("erro"):
-                end = f"{data.get('logradouro', '')}, {data.get('bairro', '')} - {data.get('localidade', '')}/{data.get('uf', '')}".strip(", -")
-                return {"endereco_completo": end, "fonte": "ViaCEP"}
-    except Exception:
-        pass
-    base_brasilapi = "https://brasilapi.com.br" + "/" + "api/cep/v1"
-    try:
-        r2 = requests.get(f"{base_brasilapi}/{digitos}", headers=headers, timeout=6)
-        if r2.status_code == 200:
-            data2 = r2.json()
-            end = f"{data2.get('street', '')}, {data2.get('neighborhood', '')} - {data2.get('city', '')}/{data2.get('state', '')}".strip(", -")
-            return {"endereco_completo": end, "fonte": "BrasilAPI"}
-    except Exception:
-        pass
+
+    # 1. ViaCEP
+    url_viacep = f"https://viacep.com.br/ws/{digitos}/json/"
+    d1 = _get_json_seguro(url_viacep)
+    if isinstance(d1, dict) and not d1.get("erro") and d1.get("localidade"):
+        end = f"{d1.get('logradouro', '')}, {d1.get('bairro', '')} - {d1.get('localidade', '')}/{d1.get('uf', '')}".strip(", -")
+        return {"endereco_completo": end, "fonte": "ViaCEP"}
+
+    # 2. OpenCEP
+    url_opencep = f"https://opencep.com/v1/{digitos}"
+    d2 = _get_json_seguro(url_opencep)
+    if isinstance(d2, dict) and d2.get("localidade"):
+        end = f"{d2.get('logradouro', '')}, {d2.get('bairro', '')} - {d2.get('localidade', '')}/{d2.get('uf', '')}".strip(", -")
+        return {"endereco_completo": end, "fonte": "OpenCEP"}
+
+    # 3. BrasilAPI
+    url_brasilapi = f"https://brasilapi.com.br/api/cep/v1/{digitos}"
+    d3 = _get_json_seguro(url_brasilapi)
+    if isinstance(d3, dict) and d3.get("city"):
+        end = f"{d3.get('street', '')}, {d3.get('neighborhood', '')} - {d3.get('city', '')}/{d3.get('state', '')}".strip(", -")
+        return {"endereco_completo": end, "fonte": "BrasilAPI"}
+
+    # 4. AwesomeAPI
+    url_awesome = f"https://cep.awesomeapi.com.br/json/{digitos}"
+    d4 = _get_json_seguro(url_awesome)
+    if isinstance(d4, dict) and d4.get("city"):
+        end = f"{d4.get('address', '')}, {d4.get('district', '')} - {d4.get('city', '')}/{d4.get('state', '')}".strip(", -")
+        return {"endereco_completo": end, "fonte": "AwesomeAPI"}
+
     return None
 
 def buscar_cep_por_endereco(uf: str, cidade: str, logradouro: str) -> list[dict]:
@@ -139,12 +139,8 @@ def buscar_cep_por_endereco(uf: str, cidade: str, logradouro: str) -> list[dict]
     if len(uf_limpa) != 2 or len(cid_limpa) < 3 or len(rua_limpa) < 3:
         return []
 
-    base_viacep = "https://viacep.com.br" + "/" + "ws"
-    url = f"{base_viacep}/{quote(uf_limpa)}/{quote(cid_limpa)}/{quote(rua_limpa)}/json/"
-    resp = requests.get(url, headers={"User-Agent": "InstitutoRefletir/1.0"}, timeout=8)
-    if resp.status_code != 200:
-        return []
-    dados = resp.json()
+    url_busca = f"https://viacep.com.br/ws/{quote(uf_limpa)}/{quote(cid_limpa)}/{quote(rua_limpa)}/json/"
+    dados = _get_json_seguro(url_busca, timeout=8)
     if not isinstance(dados, list):
         return []
 

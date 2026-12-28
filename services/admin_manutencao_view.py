@@ -2,6 +2,7 @@ import os
 import streamlit as st
 from core.database import executar_com_retry
 from core.error_handler import bloco_seguro
+from core.tooltips import tip
 from services.sla_service import sincronizar_logs_retroativos
 from services.financeiro_service import sincronizar_eventos_comissionaveis
 
@@ -11,8 +12,6 @@ def aba_manutencao_adm():
     if usuario.get("perfil", "").upper() != "ADMIN":
         st.error("⛔ Acesso restrito à Gestão ADM.")
         return
-
-    eh_demo = st.session_state.get("modo_demo", False)
 
     st.subheader("🛠️ Manutenção & Saneamento de Dados (Exclusivo ADM)")
     st.caption("Corrija vínculos históricos de professores, sincronize cronogramas ou consulte protocolos de erro.")
@@ -40,19 +39,28 @@ def aba_manutencao_adm():
                 profs_por_curso[csigla.upper()].append(pnome)
 
     c1, c2 = st.columns(2, gap="large")
-
     with c1.container(border=True):
         st.markdown("**👨‍🏫 1. Atualizar Professor em Matrícula Existente**")
         if not mats or not todos_profs:
             st.info("Cadastre professores ativos e matrículas para usar esta ferramenta.")
         else:
             op_mats = {f"#{m[0]} | {m[1]} — {m[2]} ({m[3]}) | Atual: {m[5]}": m for m in mats}
-            sel_m = st.selectbox("Selecione a Matrícula:", list(op_mats.keys()), key="adm_sel_mat_prof")
+            sel_m = st.selectbox(
+                "Selecione a Matrícula:",
+                list(op_mats.keys()),
+                key="adm_sel_mat_prof",
+                help="Escolha a matrícula efetivada cujo docente responsável precisa ser corrigido."
+            )
             mat_escolhida = op_mats[sel_m]
             sigla_m = (mat_escolhida[3] or "").upper()
             opcoes_prof = profs_por_curso.get(sigla_m) or todos_profs
 
-            novo_prof = st.selectbox("Novo Professor Habilitado:", opcoes_prof, key="adm_novo_prof")
+            novo_prof = st.selectbox(
+                "Novo Professor Habilitado:",
+                opcoes_prof,
+                key="adm_novo_prof",
+                help=tip("prof_habilitado")
+            )
             if st.button("💾 Atualizar Professor na Matrícula", type="primary", use_container_width=True):
                 with bloco_seguro("Atualizar Professor Histórico"):
                     executar_com_retry(lambda c: c.execute(
@@ -75,9 +83,7 @@ def aba_manutencao_adm():
 
         st.divider()
         st.markdown("**🔖 3. Últimos Protocolos de Erro (`logs/erros_sistema.log`)**")
-        if eh_demo:
-            st.code("2026-12-22 00:15:00 | INFO | [DEMO-0001] Ambiente de demonstração isolado — logs de produção ocultos por segurança.", language="text")
-        elif os.path.exists("logs/erros_sistema.log"):
+        if os.path.exists("logs/erros_sistema.log"):
             with open("logs/erros_sistema.log", encoding="utf-8") as f:
                 ultimas_linhas = f.readlines()[-25:]
             st.code("".join(ultimas_linhas) if ultimas_linhas else "Nenhum erro registrado.", language="text")

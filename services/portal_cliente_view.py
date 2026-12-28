@@ -15,6 +15,7 @@ from core.validators import (
 )
 from core.error_catalog import ErroAmigavel
 from core.error_handler import bloco_seguro
+from core.tooltips import tip
 from services.brevo_service import notificar_staff_cadastro_concluido
 from services.sla_service import registrar_etapa_sla
 
@@ -32,7 +33,7 @@ def renderizar_portal_cliente(token_url: str):
 
     t_hash = hash_texto(token_url.strip())
     res = executar_com_retry(lambda client: client.execute("""
-        SELECT id, canal, cursos_json, condicoes_comerciais, nome_contato, email_contato, token_expira_em, token_usado 
+        SELECT id, canal, cursos_json, condicoes_comerciais, nome_contato, email_contato, token_expira_em, token_usado, COALESCE(dados_cliente_json, '{}')
         FROM pre_matriculas WHERE token_hash = ?
     """, [t_hash]))
 
@@ -44,7 +45,13 @@ def renderizar_portal_cliente(token_url: str):
             nivel="error"
         )
 
-    pre_id, canal_pre, cursos_json, condicoes, nome_contato, email_contato, expira_em, usado = res.rows[0]
+    pre_id, canal_pre, cursos_json, condicoes, nome_contato, email_contato, expira_em, usado, dados_iniciais_raw = res.rows[0]
+    try:
+        dados_iniciais = json.loads(dados_iniciais_raw or "{}")
+    except Exception:
+        dados_iniciais = {}
+    cel_inicial_resp = (dados_iniciais.get("responsavel") or {}).get("celular", "")
+
     valido, msg = token_esta_valido(expira_em, usado)
     if not valido:
         raise ErroAmigavel(
@@ -61,7 +68,7 @@ def renderizar_portal_cliente(token_url: str):
     cursos_confirmados = []
     for idx, c in enumerate(cursos):
         dia_txt = c.get("dia_completo", c["dia"])
-        if st.checkbox(f"**{c['nome']} ({c['curso']})** — {dia_txt}", value=True, key=f"chk_curso_{idx}"):
+        if st.checkbox(f"**{c['nome']} ({c['curso']})** — {dia_txt}", value=True, key=f"chk_curso_{idx}", help="Mantenha marcado para confirmar sua matrícula neste curso e horário."):
             cursos_confirmados.append(c)
 
     if condicoes:
@@ -76,29 +83,26 @@ def renderizar_portal_cliente(token_url: str):
     st.session_state.setdefault("portal_opcoes_cep", [])
     st.session_state.setdefault("portal_cep_unico_cidade", False)
 
-    nao_sei_cep = st.checkbox("🔎 Não sei o CEP (buscar pelo nome da rua e cidade)", value=False)
+    nao_sei_cep = st.checkbox("🔎 Não sei o CEP (buscar pelo nome da rua e cidade)", value=False, help="Marque esta opção se você não souber o CEP e quiser pesquisar pelo nome da rua.")
 
     if nao_sei_cep:
         with st.container(border=True):
             b1, b2, b3, b4 = st.columns([1, 2, 3, 1.3])
-            uf_busca = b1.selectbox("UF *", ["SP", "RJ", "MG", "PR", "SC", "RS", "BA", "PE", "CE", "DF", "GO", "ES", "MT", "MS", "PA", "AM", "MA", "PB", "RN", "AL", "SE", "PI", "RO", "TO", "AC", "AP", "RR"])
-            cid_busca = b2.text_input("Cidade *", placeholder="Ex: São Paulo")
-            rua_busca = b3.text_input("Nome da Rua / Avenida *", placeholder="Ex: Rua Silva Bueno (sem número)")
+            uf_busca = b1.selectbox("UF *", ["SP", "RJ", "MG", "PR", "SC", "RS", "BA", "PE", "CE", "DF", "GO", "ES", "MT", "MS", "PA", "AM", "MA", "PB", "RN", "AL", "SE", "PI", "RO", "TO", "AC", "AP", "RR"], help="Selecione o Estado (UF) do endereço.")
+            cid_busca = b2.text_input("Cidade *", placeholder="Ex: São Paulo", help="Digite o nome completo da cidade.")
+            rua_busca = b3.text_input("Nome da Rua / Avenida *", placeholder="Ex: Rua Silva Bueno (sem número)", help="Informe apenas o nome da rua ou avenida, sem colocar o número da casa.")
             b4.markdown("<div style='padding-top:26px'></div>", unsafe_allow_html=True)
             clicou_buscar_cep = b4.button("🔍 Buscar CEP", use_container_width=True)
 
             if clicou_buscar_cep:
-                try:
-                    encontrados = buscar_cep_por_endereco(uf_busca, cid_busca, rua_busca)
-                except Exception:
-                    encontrados = []
+                encontrados = buscar_cep_por_endereco(uf_busca, cid_busca, rua_busca)
                 st.session_state["portal_opcoes_cep"] = encontrados
                 if not encontrados:
                     st.warning("Nenhum CEP encontrado para essa rua (cidades com CEP único não possuem busca por rua). Digite o CEP da cidade ou preencha o endereço abaixo.")
 
             if st.session_state["portal_opcoes_cep"]:
                 mapa_ceps = {f"{it['cep']} — {it['endereco']}": it for it in st.session_state["portal_opcoes_cep"]}
-                sel_end = st.selectbox("Selecione o trecho/endereço correto abaixo:", list(mapa_ceps.keys()), key="sel_cep_encontrado")
+                sel_end = st.selectbox("Selecione o trecho/endereço correto abaixo:", list(mapa_ceps.keys()), key="sel_cep_encontrado", help="Escolha a faixa correspondente ao número do seu imóvel.")
                 item_escolhido = mapa_ceps[sel_end]
                 if st.session_state["portal_cep_val"] != item_escolhido["cep"]:
                     st.session_state["portal_cep_val"] = item_escolhido["cep"]
@@ -108,81 +112,84 @@ def renderizar_portal_cliente(token_url: str):
                     st.session_state["input_resp_end"] = item_escolhido["endereco"]
                     st.rerun()
 
-    c_cep1, c_cep2 = st.columns([1, 2])
+    c_cep1, c_cep_btn, c_cep2 = st.columns([1.1, 0.8, 2.1])
     resp_cep_raw = c_cep1.text_input(
         "CEP * (Formato: 99999-999)",
         key="input_resp_cep",
         max_chars=9,
-        placeholder="99999-999"
+        placeholder="99999-999",
+        help="Digite os 8 dígitos do CEP e pressione Enter ou clique em Buscar Endereço."
     )
+    c_cep_btn.markdown("<div style='padding-top:26px'></div>", unsafe_allow_html=True)
+    forcar_busca_cep = c_cep_btn.button("🔍 Buscar Endereço", use_container_width=True)
+
     cep_ok, resp_cep_fmt = formatar_e_validar_cep(resp_cep_raw)
     if resp_cep_raw.strip():
         if not cep_ok:
-            c_cep2.warning("⚠️ Use o formato **99999-999** (ex: 04208-000).")
+            c_cep2.warning("⚠️ Use o formato **99999-999** (ex: 04285-002).")
         else:
-            if st.session_state["portal_cep_val"] != resp_cep_fmt:
-                try:
-                    dados_cep = consultar_cep(resp_cep_fmt)
-                except Exception:
-                    dados_cep = None
-                st.session_state["portal_cep_val"] = resp_cep_fmt
+            if forcar_busca_cep or st.session_state["portal_cep_val"] != resp_cep_fmt or not st.session_state.get("input_resp_end", "").strip():
+                dados_cep = consultar_cep(resp_cep_fmt)
                 if dados_cep:
+                    st.session_state["portal_cep_val"] = resp_cep_fmt
                     end_api = dados_cep["endereco_completo"]
                     eh_unico = "," not in end_api
                     st.session_state["portal_cep_unico_cidade"] = eh_unico
                     st.session_state["portal_end_val"] = "" if eh_unico else end_api
+                    st.session_state["input_resp_cep"] = resp_cep_fmt
                     st.session_state["input_resp_end"] = "" if eh_unico else end_api
                     if eh_unico:
                         st.session_state["portal_cidade_uf_unica"] = end_api
                     st.rerun()
+                else:
+                    c_cep2.error("❌ CEP não encontrado nas bases dos Correios (ViaCEP/OpenCEP/BrasilAPI). Confira os 8 números ou preencha o endereço manualmente abaixo.")
 
             if st.session_state.get("portal_cep_unico_cidade"):
                 cid_uf = st.session_state.get("portal_cidade_uf_unica", "município")
                 c_cep2.info(f"📍 CEP único de **{cid_uf}** — informe a Rua, Bairro e Número nos campos abaixo.")
-            else:
-                c_cep2.success(f"📍 CEP **{resp_cep_fmt}** válido!")
+            elif st.session_state.get("input_resp_end", "").strip():
+                c_cep2.success(f"📍 CEP **{resp_cep_fmt}** localizado! Informe apenas o **Número** abaixo.")
 
-    resp_nome = st.text_input("Nome Completo do Responsável *", value=nome_contato)
+    resp_nome = st.text_input("Nome Completo do Responsável *", value=nome_contato, help=tip("resp_nome"))
     r1, r2, r3 = st.columns(3)
-    resp_nasc = r1.date_input("Data de Nascimento *", min_value=date(1920, 1, 1), max_value=date.today(), value=date(1990, 1, 1))
-    resp_genero = r2.selectbox("Sexo / Gênero *", ["Feminino", "Masculino", "Não-binário", "Outro", "Prefiro não informar"])
-    resp_doc = r3.text_input("CPF ou CNPJ *", placeholder="Somente números ou formatado")
+    resp_nasc = r1.date_input("Data de Nascimento *", min_value=date(1920, 1, 1), max_value=date.today(), value=date(1990, 1, 1), help="Data de nascimento do responsável financeiro (deve ser maior de 18 anos).")
+    resp_genero = r2.selectbox("Sexo / Gênero *", ["Feminino", "Masculino", "Não-binário", "Outro", "Prefiro não informar"], help="Selecione o gênero para registro cadastral.")
+    resp_doc = r3.text_input("CPF ou CNPJ *", placeholder="Somente números ou formatado", help=tip("resp_doc"))
 
     r4, r5, r6 = st.columns(3)
-    resp_rg = r4.text_input("RG (Opcional)")
-    resp_email = r5.text_input("E-mail de Comunicação *", value=email_contato)
-    resp_cel = r6.text_input("Telefone Celular / WhatsApp *", placeholder="(11) 9 9999-9999")
+    resp_rg = r4.text_input("RG (Opcional)", help="Número do documento de identidade (RG) do responsável, se desejar informar.")
+    resp_email = r5.text_input("E-mail de Comunicação *", value=email_contato, help=tip("resp_email"))
+    resp_cel = r6.text_input("Telefone Celular / WhatsApp *", value=cel_inicial_resp, placeholder="(99) 9 9999-9999", help=tip("resp_cel"))
 
     r7, r8 = st.columns(2)
-    resp_mae = r7.text_input("Nome Completo da Mãe (do Responsável) *")
-    resp_pai = r8.text_input("Nome Completo do Pai (Opcional)")
+    resp_mae = r7.text_input("Nome Completo da Mãe (do Responsável) *", help="Nome completo da mãe do responsável financeiro para validação cadastral.")
+    resp_pai = r8.text_input("Nome Completo do Pai (Opcional)", help="Nome completo do pai do responsável (campo opcional).")
 
     r9, r10, r11 = st.columns([2.5, 0.8, 1.2])
     placeholder_end = f"Ex: Rua Direita, Centro - {st.session_state.get('portal_cidade_uf_unica', 'Ouro Preto/MG')}" if st.session_state.get("portal_cep_unico_cidade") else "Rua/Av, Bairro, Cidade/UF"
-    resp_endereco = r9.text_input("Endereço (Rua/Av, Bairro, Cidade/UF) *", key="input_resp_end", placeholder=placeholder_end)
-    resp_numero = r10.text_input("Número *", placeholder="Ex: 1040")
-    resp_complemento = r11.text_input("Complemento (Opcional)", placeholder="Apto, Bloco")
+    resp_endereco = r9.text_input("Endereço (Rua/Av, Bairro, Cidade/UF) *", key="input_resp_end", placeholder=placeholder_end, help=tip("resp_end"))
+    resp_numero = r10.text_input("Número *", placeholder="Ex: 1040", help="Número do imóvel (ou 'S/N' caso não possua numeração).")
+    resp_complemento = r11.text_input("Complemento (Opcional)", placeholder="Apto, Bloco", help="Apartamento, bloco, casa dos fundos ou ponto de referência.")
     st.divider()
     st.subheader("2. Dados do Aluno")
-    mesma_pessoa = st.checkbox("O aluno é o próprio responsável financeiro", value=False)
+    mesma_pessoa = st.checkbox("O aluno é o próprio responsável financeiro", value=False, help="Marque se você mesmo fará o curso; os dados acima serão copiados automaticamente.")
 
     if mesma_pessoa:
         st.info("Os dados do responsável serão replicados para o aluno.")
         aluno_nome, aluno_nasc, aluno_cpf, aluno_genero = resp_nome, resp_nasc, resp_doc, resp_genero
         aluno_mae, aluno_pai, aluno_email, aluno_cel = resp_mae, resp_pai, resp_email, resp_cel
     else:
-        aluno_nome = st.text_input("Nome Completo do Aluno *")
+        aluno_nome = st.text_input("Nome Completo do Aluno *", help=tip("aluno_nome"))
         a1, a2, a3 = st.columns(3)
-        aluno_nasc = a1.date_input("Data de Nascimento do Aluno *", min_value=date(1920, 1, 1), max_value=date.today(), value=date(2010, 1, 1))
-        aluno_cpf = a2.text_input("CPF do Aluno *", placeholder="000.000.000-00")
-        aluno_genero = a3.selectbox("Sexo / Gênero do Aluno *", ["Feminino", "Masculino", "Não-binário", "Outro", "Prefiro não informar"])
+        aluno_nasc = a1.date_input("Data de Nascimento do Aluno *", min_value=date(1920, 1, 1), max_value=date.today(), value=date(2010, 1, 1), help=tip("aluno_nasc"))
+        aluno_cpf = a2.text_input("CPF do Aluno *", placeholder="000.000.000-00", help=tip("aluno_cpf"))
+        aluno_genero = a3.selectbox("Sexo / Gênero do Aluno *", ["Feminino", "Masculino", "Não-binário", "Outro", "Prefiro não informar"], help="Selecione o gênero do aluno.")
         a4, a5 = st.columns(2)
-        aluno_mae = a4.text_input("Nome Completo da Mãe do Aluno *")
-        aluno_pai = a5.text_input("Nome Completo do Pai do Aluno (Opcional)")
+        aluno_mae = a4.text_input("Nome Completo da Mãe do Aluno *", help=tip("aluno_mae"))
+        aluno_pai = a5.text_input("Nome Completo do Pai do Aluno (Opcional)", help="Nome completo do pai do aluno (campo opcional).")
         a6, a7 = st.columns(2)
-        aluno_email = a6.text_input("E-mail do Aluno (opcional)")
-        aluno_cel = a7.text_input("Celular do Aluno (opcional)", placeholder="(11) 9 9999-9999")
-
+        aluno_email = a6.text_input("E-mail do Aluno (opcional)", help="Se o aluno tiver e-mail próprio, informe aqui; caso contrário, usaremos o do responsável.")
+        aluno_cel = a7.text_input("Celular do Aluno (opcional)", placeholder="(99) 9 9999-9999", help="WhatsApp ou celular do aluno (opcional).")
     st.divider()
     if st.button("Concluir e Enviar Cadastro", type="primary", use_container_width=True):
         with bloco_seguro("Envio de Cadastro pelo Portal do Cliente"):

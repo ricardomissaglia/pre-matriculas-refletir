@@ -1,0 +1,106 @@
+Listagem de caminhos de pasta para o volume Windows-SSD
+O número de série do volume é D660-085C
+C:.
+¦   .gitignore
+¦   app.py
+¦   README.md
+¦   requirements.txt
+¦   tree.txt
+¦   
++---.streamlit
+¦       config.toml
+¦       secrets.toml
+¦       
++---assets
+¦       sidebar_banner.png
+¦       
++---core
+¦   ¦   audit.py
+¦   ¦   database.py
+¦   ¦   error_catalog.py
+¦   ¦   error_handler.py
+¦   ¦   layout.py
+¦   ¦   security.py
+¦   ¦   tooltips.py
+¦   ¦   validators.py
+¦   ¦   
+¦   +---__pycache__
+¦           audit.cpython-313.pyc
+¦           database.cpython-313.pyc
+¦           demo_interceptor.cpython-313.pyc
+¦           error_catalog.cpython-313.pyc
+¦           error_handler.cpython-313.pyc
+¦           layout.cpython-313.pyc
+¦           security.cpython-313.pyc
+¦           tooltips.cpython-313.pyc
+¦           validators.cpython-313.pyc
+¦           
++---logs
+¦       erros_sistema.log
+¦       
++---models
+¦   ¦   schema.py
+¦   ¦   
+¦   +---__pycache__
+¦           schema.cpython-313.pyc
+¦           
++---pages
+¦   ¦   Admin_Cadastro.py
+¦   ¦   Comissões.py
+¦   ¦   Financeiro.py
+¦   ¦   Manual_Sistema.py
+¦   ¦   Portal_Cliente.py
+¦   ¦   Pre_Matricula.py
+¦   ¦   Validacao_RA.py
+¦   ¦   
+¦   +---__pycache__
+¦           Admin_Cadastro.cpython-313.pyc
+¦           Comissões.cpython-313.pyc
+¦           Financeiro.cpython-313.pyc
+¦           Manual_Sistema.cpython-313.pyc
+¦           Portal_Cliente.cpython-313.pyc
+¦           Pre_Matricula.cpython-313.pyc
+¦           Validacao_RA.cpython-313.pyc
+¦           
++---services
+¦   ¦   admin_canais_view.py
+¦   ¦   admin_manutencao_view.py
+¦   ¦   admin_planos_view.py
+¦   ¦   admin_usuarios_view.py
+¦   ¦   brevo_service.py
+¦   ¦   comissao_service.py
+¦   ¦   financeiro_service.py
+¦   ¦   google_service.py
+¦   ¦   home_view.py
+¦   ¦   manual_view.py
+¦   ¦   matricula_service.py
+¦   ¦   portal_cliente_view.py
+¦   ¦   pre_matricula_planos_helper.py
+¦   ¦   sla_dashboard_view.py
+¦   ¦   sla_service.py
+¦   ¦   
+¦   +---__pycache__
+¦           admin_canais_view.cpython-313.pyc
+¦           admin_crud_view.cpython-313.pyc
+¦           admin_manutencao_view.cpython-313.pyc
+¦           admin_planos_view.cpython-313.pyc
+¦           admin_usuarios_view.cpython-313.pyc
+¦           brevo_service.cpython-313.pyc
+¦           comissao_service.cpython-313.pyc
+¦           demo_provider.cpython-313.pyc
+¦           financeiro_service.cpython-313.pyc
+¦           google_service.cpython-313.pyc
+¦           home_view.cpython-313.pyc
+¦           manual_view.cpython-313.pyc
+¦           matricula_service.cpython-313.pyc
+¦           portal_cliente_view.cpython-313.pyc
+¦           pre_matricula_planos_helper.cpython-313.pyc
+¦           sla_dashboard.cpython-313.pyc
+¦           sla_dashboard_view.cpython-313.pyc
+¦           sla_service.cpython-313.pyc
+¦           
++---__pycache__
+        app.cpython-313.pyc
+        gerenciar_usuarios.cpython-313.pyc
+        inspecionar_banco.cpython-313.pyc
+        

@@ -5,6 +5,7 @@ from core.security import exigir_acesso
 from core.layout import renderizar_menu
 from core.error_catalog import ErroAmigavel
 from core.error_handler import bloco_seguro
+from core.tooltips import tip
 
 with bloco_seguro("Inicialização do Módulo de Comissões", parar_pagina=True):
     init_db()
@@ -45,7 +46,6 @@ with bloco_seguro("Carregamento do Extrato de Comissões", parar_pagina=True):
 
 tabs = ["📊 Extrato & Repasses"] if not eh_admin else ["📊 Extrato & Repasses", "⚙️ Regras de Comissão & Vínculos"]
 abas = st.tabs(tabs)
-
 with abas[0]:
     if not rows_com:
         st.info("Nenhuma comissão registrada para o seu perfil até o momento.")
@@ -67,10 +67,10 @@ with abas[0]:
         st.divider()
         f1, f2, f3 = st.columns(3)
         comps = sorted(df_c["Competência"].unique().tolist(), reverse=True)
-        sel_comp = f1.multiselect("Competência (Mês/Ano):", comps, default=comps)
+        sel_comp = f1.multiselect("Competência (Mês/Ano):", comps, default=comps, help=tip("filtro_competencia"))
         benefs = sorted(df_c["Beneficiário"].unique().tolist())
-        sel_benef = f2.multiselect("Beneficiário:", benefs, default=benefs)
-        sel_st = f3.multiselect("Status:", ["LIBERADA", "PAGA", "ESTORNADA"], default=["LIBERADA", "PAGA"])
+        sel_benef = f2.multiselect("Beneficiário:", benefs, default=benefs, help=tip("vendedor_resp"))
+        sel_st = f3.multiselect("Status:", ["LIBERADA", "PAGA", "ESTORNADA"], default=["LIBERADA", "PAGA"], help="Filtre entre comissões pendentes de repasse (LIBERADA), já quitadas (PAGA) ou revertidas (ESTORNADA).")
 
         df_view = df_c[
             df_c["Competência"].isin(sel_comp) &
@@ -90,7 +90,7 @@ with abas[0]:
                     f"#{r['ID']} | {r['Beneficiário']} — {r['Tipo']} ({r['Aluno']}) | R$ {r['Comissão (R$)']:.2f}": int(r["ID"])
                     for _, r in pendentes_repasse.iterrows()
                 }
-                selecionados_rep = st.multiselect("Selecione os lançamentos para marcar como PAGOS:", list(op_rep.keys()))
+                selecionados_rep = st.multiselect("Selecione os lançamentos para marcar como PAGOS:", list(op_rep.keys()), help="Selecione as comissões já pagas ao parceiro/consultor para atualizar o status para PAGA.")
                 if st.button("✅ Confirmar Pagamento dos Repasses Selecionados", type="primary", disabled=not selecionados_rep):
                     with bloco_seguro("Liquidação de Repasses de Comissão"):
                         ids_pagar = [op_rep[k] for k in selecionados_rep]
@@ -100,7 +100,6 @@ with abas[0]:
                         st.cache_data.clear()
                         st.success(f"✅ {len(ids_pagar)} lançamento(s) marcado(s) como PAGO!")
                         st.rerun()
-
 if eh_admin:
     with abas[1]:
         with bloco_seguro("Carregamento de Modalidades e Vínculos", parar_pagina=True):
@@ -129,18 +128,18 @@ if eh_admin:
         with c_nova:
             with st.form("form_nova_modalidade"):
                 n1, n2 = st.columns([2, 3])
-                m_nome = n1.text_input("Nome da Modalidade *", placeholder="Ex: Parceiro Ouro (50% Mat + 15% Rec)")
-                m_desc = n2.text_input("Descrição / Observação", placeholder="Ex: Válido para agências parceiras com meta mensal")
+                m_nome = n1.text_input("Nome da Modalidade *", placeholder="Ex: Parceiro Ouro (50% Mat + 15% Rec)", help="Nome identificador da regra de comissionamento.")
+                m_desc = n2.text_input("Descrição / Observação", placeholder="Ex: Válido para agências parceiras com meta mensal", help="Resumo das condições comerciais ou critérios de elegibilidade desta regra.")
 
                 p1, p2, p3, p4 = st.columns(4)
-                p_mat = p1.number_input("% Taxa Matrícula", min_value=0.0, max_value=100.0, value=0.0, step=1.0)
-                p_mat_did = p2.number_input("% Taxa Material", min_value=0.0, max_value=100.0, value=0.0, step=1.0)
-                p_1a = p3.number_input("% 1ª Mensalidade", min_value=0.0, max_value=100.0, value=10.0, step=1.0)
-                p_rec = p4.number_input("% Recorrente (Demais)", min_value=0.0, max_value=100.0, value=10.0, step=1.0)
+                p_mat = p1.number_input("% Taxa Matrícula", min_value=0.0, max_value=100.0, value=0.0, step=1.0, help=tip("pct_matricula"))
+                p_mat_did = p2.number_input("% Taxa Material", min_value=0.0, max_value=100.0, value=0.0, step=1.0, help=tip("pct_material"))
+                p_1a = p3.number_input("% 1ª Mensalidade", min_value=0.0, max_value=100.0, value=10.0, step=1.0, help=tip("pct_1a_mensalidade"))
+                p_rec = p4.number_input("% Recorrente (Demais)", min_value=0.0, max_value=100.0, value=10.0, step=1.0, help=tip("pct_recorrente"))
 
                 p5, p6 = st.columns(2)
-                m_meses = p5.number_input("Duração da Recorrência (Meses)", min_value=1, max_value=60, value=12, step=1)
-                m_estorno = p6.number_input("Janela de Estorno sem Motivo (Dias)", min_value=0, max_value=90, value=7, step=1)
+                m_meses = p5.number_input("Duração da Recorrência (Meses)", min_value=1, max_value=60, value=12, step=1, help=tip("plano_duracao"))
+                m_estorno = p6.number_input("Janela de Estorno sem Motivo (Dias)", min_value=0, max_value=90, value=7, step=1, help=tip("dias_estorno"))
 
                 if st.form_submit_button("💾 Salvar Modalidade de Comissão", type="primary"):
                     with bloco_seguro("Cadastro de Modalidade de Comissão"):
@@ -168,8 +167,8 @@ if eh_admin:
             with col_v1:
                 st.markdown("**👤 Regra Individual por Usuário / Vendedor**")
                 op_users = {f"#{u[0]} — {u[1]} ({u[4]}) | Atual: {map_mod_nome.get(u[5], '-')}": u[0] for u in users}
-                sel_u_vinc = st.selectbox("Selecione o Usuário:", list(op_users.keys()), key="sel_u_comissao")
-                sel_m_u = st.selectbox("Regra de Comissão para este Usuário:", lista_op_mods, key="sel_m_u_comissao")
+                sel_u_vinc = st.selectbox("Selecione o Usuário:", list(op_users.keys()), key="sel_u_comissao", help="Escolha o usuário que receberá uma regra individualizada.")
+                sel_m_u = st.selectbox("Regra de Comissão para este Usuário:", lista_op_mods, key="sel_m_u_comissao", help="Selecione a regra exclusiva ou deixe para herdar a regra padrão do canal.")
                 if st.button("Salvar Vínculo no Usuário", type="primary", use_container_width=True):
                     with bloco_seguro("Vínculo de Comissão no Usuário"):
                         mod_id_u = op_mods.get(sel_m_u)
@@ -184,8 +183,8 @@ if eh_admin:
             with col_v2:
                 st.markdown("**🏢 Regra Padrão por Canal de Venda**")
                 op_canais = {f"#{ca[0]} — {ca[1]} | Atual: {map_mod_nome.get(ca[3], '-')}": ca[0] for ca in canais}
-                sel_c_vinc = st.selectbox("Selecione o Canal:", list(op_canais.keys()), key="sel_c_comissao")
-                sel_m_c = st.selectbox("Regra Padrão para este Canal:", lista_op_mods, key="sel_m_c_comissao")
+                sel_c_vinc = st.selectbox("Selecione o Canal:", list(op_canais.keys()), key="sel_c_comissao", help="Escolha o canal comercial cuja regra padrão será configurada.")
+                sel_m_c = st.selectbox("Regra Padrão para este Canal:", lista_op_mods, key="sel_m_c_comissao", help=tip("canal_modalidade"))
                 if st.button("Salvar Vínculo no Canal", type="primary", use_container_width=True):
                     with bloco_seguro("Vínculo de Comissão no Canal"):
                         mod_id_c = op_mods.get(sel_m_c)

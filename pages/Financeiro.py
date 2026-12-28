@@ -6,6 +6,7 @@ from core.security import exigir_acesso
 from core.layout import renderizar_menu
 from core.error_catalog import ErroAmigavel
 from core.error_handler import bloco_seguro
+from core.tooltips import tip
 from services.financeiro_service import (
     sincronizar_eventos_comissionaveis,
     registrar_baixa_parcela,
@@ -63,18 +64,17 @@ aba_rel, aba_conf, aba_pag = st.tabs([
     "✅ Confirmar Pagamentos do Aluno (ADM)",
     "💸 Liquidar / Pagar Comissões"
 ])
-
 with aba_rel:
     if df_com.empty:
         st.info("Nenhuma comissão apurada ainda. Confirme o pagamento de uma Matrícula, Material ou 1ª Mensalidade na aba ao lado.")
     else:
         f1, f2, f3 = st.columns(3)
         comps = sorted(df_com["Competência"].unique().tolist(), reverse=True)
-        sel_comp = f1.multiselect("Competência (Mês/Ano):", comps, default=comps, key="fin_comp")
+        sel_comp = f1.multiselect("Competência (Mês/Ano):", comps, default=comps, key="fin_comp", help=tip("filtro_competencia"))
         canais_disp = sorted(df_com["Canal"].unique().tolist())
-        sel_canal = f2.multiselect("Canal de Venda:", canais_disp, default=canais_disp, key="fin_canal")
+        sel_canal = f2.multiselect("Canal de Venda:", canais_disp, default=canais_disp, key="fin_canal", help=tip("canal_venda"))
         benefs_disp = sorted(df_com["Beneficiário"].unique().tolist())
-        sel_benef = f3.multiselect("Staff / Comercial / Parceiro:", benefs_disp, default=benefs_disp, key="fin_benef")
+        sel_benef = f3.multiselect("Staff / Comercial / Parceiro:", benefs_disp, default=benefs_disp, key="fin_benef", help=tip("vendedor_resp"))
 
         df_f = df_com[
             df_com["Competência"].isin(sel_comp) &
@@ -117,15 +117,14 @@ with aba_conf:
             f"#{r[0]} | {r[2]} ({r[1]}) — {tipos_nome.get(r[5], r[5])} | Canal: {r[3]} | Valor: R$ {float(r[8]):.2f}": r
             for r in pendentes_ev
         }
-        sel_ev = st.selectbox("Selecione o evento para confirmar pagamento:", list(op_ev.keys()), key="sel_ev_conf")
+        sel_ev = st.selectbox("Selecione o evento para confirmar pagamento:", list(op_ev.keys()), key="sel_ev_conf", help="Escolha a taxa ou parcela inicial cujo pagamento já foi compensado.")
         ev = op_ev[sel_ev]
 
         c1, c2, c3 = st.columns(3)
-        dt_conf = c1.date_input("Data da Confirmação *", value=date.today(), key="dt_ev_conf")
-        val_conf = c2.number_input("Valor Confirmado (R$) *", min_value=0.01, value=float(ev[8]), step=10.0, key="val_ev_conf")
-        forma_conf = c3.selectbox("Meio de Recebimento *", ["PIX", "Boleto", "Cartão de Crédito", "Cartão de Débito", "Transferência", "Dinheiro"], key="forma_ev_conf")
-        obs_conf = st.text_input("Observação / Comprovante (Opcional)", placeholder="Ex: Confirmado no extrato bancário", key="obs_ev_conf")
-
+        dt_conf = c1.date_input("Data da Confirmação *", value=date.today(), key="dt_ev_conf", help=tip("dt_confirmacao"))
+        val_conf = c2.number_input("Valor Confirmado (R$) *", min_value=0.01, value=float(ev[8]), step=10.0, key="val_ev_conf", help=tip("val_confirmado"))
+        forma_conf = c3.selectbox("Meio de Recebimento *", ["PIX", "Boleto", "Cartão de Crédito", "Cartão de Débito", "Transferência", "Dinheiro"], key="forma_ev_conf", help="Forma de pagamento utilizada pelo aluno/responsável.")
+        obs_conf = st.text_input("Observação / Comprovante (Opcional)", placeholder="Ex: Confirmado no extrato bancário", key="obs_ev_conf", help="Identificador do comprovante, NSU ou observação financeira.")
         if st.button("💾 Confirmar Pagamento e Gerar Comissão", type="primary", key="btn_conf_ev"):
             with bloco_seguro("Confirmação de Evento Comissionável"):
                 if not eh_admin:
@@ -145,9 +144,9 @@ with aba_conf:
                 f"#{r[0]} | {r[2]} — {tipos_nome.get(r[5], r[5])} | Confirmado R$ {float(r[9]):.2f} em {r[11]}": r[0]
                 for r in confirmados_ev
             }
-            sel_est_id = st.selectbox("Selecione o lançamento confirmado:", list(op_est.keys()), key="sel_est_ev")
-            motivo_est = st.text_input("Motivo do estorno *", placeholder="Ex: Cancelamento dentro do prazo de 7 dias", key="motivo_est_ev")
-            chk_est = st.checkbox("Confirmo o estorno do recebimento e da comissão vinculada", key="chk_est_ev")
+            sel_est_id = st.selectbox("Selecione o lançamento confirmado:", list(op_est.keys()), key="sel_est_ev", help="Escolha o lançamento pago que precisa ser revertido.")
+            motivo_est = st.text_input("Motivo do estorno *", placeholder="Ex: Cancelamento dentro do prazo de 7 dias", key="motivo_est_ev", help=tip("motivo_estorno"))
+            chk_est = st.checkbox("Confirmo o estorno do recebimento e da comissão vinculada", key="chk_est_ev", help="Marque para habilitar o estorno definitivo da parcela e de sua comissão.")
             if st.button("↩️ Estornar Agora", disabled=not chk_est, key="btn_est_ev"):
                 with bloco_seguro("Estorno de Confirmação"):
                     if len(motivo_est.strip()) < 5:
@@ -174,7 +173,7 @@ with aba_pag:
                 f"#{r['ID']} | {r['Beneficiário']} ({r['Canal']}) — {r['Evento']} [{r['Aluno']}] | R$ {r['Comissão (R$)']:.2f}": int(r["ID"])
                 for _, r in df_lib.iterrows()
             }
-            sels_pag = st.multiselect("Selecione as comissões que foram pagas aos canais/vendedores:", list(op_pag.keys()), key="ms_pag_com")
+            sels_pag = st.multiselect("Selecione as comissões que foram pagas aos canais/vendedores:", list(op_pag.keys()), key="ms_pag_com", help="Selecione um ou mais lançamentos já transferidos ao beneficiário para dar baixa como PAGA.")
             if st.button("✅ Marcar Comissões como PAGAS", type="primary", disabled=not sels_pag, key="btn_pag_com"):
                 with bloco_seguro("Liquidação de Comissões"):
                     ids_pag = [op_pag[k] for k in sels_pag]
